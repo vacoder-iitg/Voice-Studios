@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Studio Enhancer</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Classic Windows 7 font -->
+  <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="window">
+    <div class="title-bar">
+      <span class="title">Voice Studio Enhancer</span>
+    </div>
+    <div class="content">
+      <section class="input-section">
+        <button id="recordBtn" class="button classic">Record from Mic</button>
+        <input type="file" id="fileInput" accept="audio/*" class="file-input" />
+      </section>
+      <section class="options-section">
+        <label class="checkbox-label">
+          <input type="checkbox" id="denoiseToggle" /> Enable Noise Cancellation
+        </label>
+        <label class="format-label">Output format:
+          <select id="formatSelect" class="select classic">
+            <option value="wav">WAV (lossless)</option>
+            <option value="mp3">MP3</option>
+            <option value="aac">AAC</option>
+          </select>
+        </label>
+      </section>
+      <section class="output-section">
+        <audio id="preview" controls class="preview"></audio>
+        <button id="processBtn" class="button classic">Process</button>
+        <button id="downloadBtn" class="button classic" disabled>Download</button>
+      </section>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/ffmpeg.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
