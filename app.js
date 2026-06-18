@@ -1,4 +1,4 @@
-// app.js - Pure Web Audio API studio quality voice enhancer & amplifier
+// app.js - Pure Web Audio API studio quality voice enhancer, amplifier & spectral noise canceler
 let inputFile = null; // Blob or File
 let recordedBlob = null;
 let processedBlob = null;
@@ -10,6 +10,7 @@ const processBtn = document.getElementById('processBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const preview = document.getElementById('preview');
 const denoiseToggle = document.getElementById('denoiseToggle');
+const denoiseSlider = document.getElementById('denoiseSlider');
 const normalizeToggle = document.getElementById('normalizeToggle');
 const gainSlider = document.getElementById('gainSlider');
 const formatSelect = document.getElementById('formatSelect');
@@ -50,30 +51,158 @@ fileInput.addEventListener('change', () => {
   }
 });
 
-// Smooth Noise Gate implementation (runs directly on decoded Float32Array channel data)
-function applyNoiseGate(audioBuffer, thresholdDb = -45, attackTime = 0.01, releaseTime = 0.1) {
-  const sampleRate = audioBuffer.sampleRate;
-  const threshold = Math.pow(10, thresholdDb / 20);
-  const attackCoef = Math.exp(-1.0 / (sampleRate * attackTime));
-  const releaseCoef = Math.exp(-1.0 / (sampleRate * releaseTime));
+// Cooley-Tukey Radix-2 FFT Implementation
+class FFT {
+  constructor(n) {
+    this.n = n;
+    this.m = Math.log2(n);
+    this.reverseTable = new Uint32Array(n);
+    for (let i = 0; i < n; i++) {
+      let r = 0;
+      for (let j = 0; j < this.m; j++) {
+        r = (r << 1) | ((i >> j) & 1);
+      }
+      this.reverseTable[i] = r;
+    }
+    this.cosTable = new Float32Array(n / 2);
+    this.sinTable = new Float32Array(n / 2);
+    for (let i = 0; i < n / 2; i++) {
+      const angle = (2 * Math.PI * i) / n;
+      this.cosTable[i] = Math.cos(angle);
+      this.sinTable[i] = Math.sin(angle);
+    }
+  }
 
+  forward(real, imag) {
+    const n = this.n;
+    for (let i = 0; i < n; i++) {
+      const r = this.reverseTable[i];
+      if (i < r) {
+        let temp = real[i];
+        real[i] = real[r];
+        real[r] = temp;
+        temp = imag[i];
+        imag[i] = imag[r];
+        imag[r] = temp;
+      }
+    }
+    for (let size = 2; size <= n; size <<= 1) {
+      const halfSize = size >> 1;
+      const tabStep = n / size;
+      for (let i = 0; i < n; i += size) {
+        for (let j = 0; j < halfSize; j++) {
+          const k = i + j;
+          const l = k + halfSize;
+          const tIdx = j * tabStep;
+          const wr = this.cosTable[tIdx];
+          const wi = -this.sinTable[tIdx];
+          const tr = real[l] * wr - imag[l] * wi;
+          const ti = real[l] * wi + imag[l] * wr;
+          real[l] = real[k] - tr;
+          imag[l] = imag[k] - ti;
+          real[k] += tr;
+          imag[k] += ti;
+        }
+      }
+    }
+  }
+
+  inverse(real, imag) {
+    const n = this.n;
+    for (let i = 0; i < n; i++) {
+      imag[i] = -imag[i];
+    }
+    this.forward(real, imag);
+    for (let i = 0; i < n; i++) {
+      real[i] /= n;
+      imag[i] = -imag[i] / n;
+    }
+  }
+}
+
+// Spectral Subtraction Noise Cancellation Algorithm
+function applySpectralDenoise(audioBuffer, denoiseLevel = 0.65) {
+  const N = 1024;
+  const H = 256;
+  const fft = new FFT(N);
+  
+  // Hanning window
+  const win = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (N - 1)));
+  }
+  
+  const alpha = denoiseLevel * 4.0; // subtraction factor multiplier
+  const beta = 0.03; // spectral floor factor
+  
   for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-    const data = audioBuffer.getChannelData(channel);
-    let envelope = 0;
-
-    for (let i = 0; i < data.length; i++) {
-      const input = Math.abs(data[i]);
-      if (input > envelope) {
-        envelope = attackCoef * envelope + (1 - attackCoef) * input;
-      } else {
-        envelope = releaseCoef * envelope + (1 - releaseCoef) * input;
+    const input = audioBuffer.getChannelData(channel);
+    
+    // Estimate noise magnitude from first 10 frames (~230ms of silence)
+    const noiseFrames = 10;
+    const noiseMagnitude = new Float32Array(N / 2 + 1);
+    
+    for (let f = 0; f < noiseFrames; f++) {
+      const start = f * H;
+      if (start + N > input.length) break;
+      const real = new Float32Array(N);
+      const imag = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        real[i] = input[start + i] * win[i];
       }
-
-      if (envelope < threshold) {
-        const targetGain = 0.02; // reduce noise by 98%
-        const gain = targetGain + (1 - targetGain) * (envelope / threshold);
-        data[i] *= gain;
+      fft.forward(real, imag);
+      for (let k = 0; k <= N / 2; k++) {
+        const mag = Math.sqrt(real[k] * real[k] + imag[k] * imag[k]);
+        noiseMagnitude[k] += mag / noiseFrames;
       }
+    }
+    
+    // Overlap-add processing block
+    const totalSamples = input.length;
+    const padInput = new Float32Array(totalSamples + N);
+    padInput.set(input);
+    const padOutput = new Float32Array(totalSamples + N);
+    
+    for (let offset = 0; offset + N <= padInput.length; offset += H) {
+      const real = new Float32Array(N);
+      const imag = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        real[i] = padInput[offset + i] * win[i];
+      }
+      
+      fft.forward(real, imag);
+      
+      // Perform spectral subtraction
+      for (let k = 0; k <= N / 2; k++) {
+        const mag = Math.sqrt(real[k] * real[k] + imag[k] * imag[k]);
+        const phase = Math.atan2(imag[k], real[k]);
+        
+        let newMag = mag - alpha * noiseMagnitude[k];
+        newMag = Math.max(newMag, beta * mag); // Apply spectral floor
+        
+        const r = newMag * Math.cos(phase);
+        const img = newMag * Math.sin(phase);
+        
+        real[k] = r;
+        imag[k] = img;
+        
+        if (k > 0 && k < N / 2) {
+          real[N - k] = r;
+          imag[N - k] = -img; // complex conjugate symmetry
+        }
+      }
+      
+      fft.inverse(real, imag);
+      
+      // Overlap-add into output
+      for (let i = 0; i < N; i++) {
+        padOutput[offset + i] += real[i] * win[i];
+      }
+    }
+    
+    // Scale output by window overlap factor (75% overlap Hanning sums to 1.5)
+    for (let i = 0; i < input.length; i++) {
+      input[i] = padOutput[i] / 1.5;
     }
   }
 }
@@ -174,9 +303,10 @@ async function processAudio() {
     const arrayBuffer = await inputFile.arrayBuffer();
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
 
-    // 1. Apply noise gate if enabled
+    // 1. Apply high-fidelity spectral denoise if enabled
     if (denoiseToggle.checked) {
-      applyNoiseGate(audioBuffer, -45, 0.01, 0.1);
+      const level = parseFloat(denoiseSlider.value) / 100;
+      applySpectralDenoise(audioBuffer, level);
     }
 
     // 2. Auto Loudness Normalization to scale quiet voice

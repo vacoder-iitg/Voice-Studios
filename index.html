@@ -49,14 +49,19 @@
             <div class="options-row">
               <label class="win7-checkbox">
                 <input type="checkbox" id="denoiseToggle" checked />
-                <span>Enable Noise Cancellation (Noise Gate)</span>
+                <span>Enable Noise Cancellation (Spectral)</span>
               </label>
+              <div class="slider-container" id="denoiseSliderContainer" style="margin-left: auto;">
+                <span class="slider-label">Noise Red. Level:</span>
+                <input type="range" id="denoiseSlider" min="10" max="90" value="65" step="5" class="win7-slider" />
+                <span id="denoiseVal" class="slider-value">65%</span>
+              </div>
+            </div>
+            <div class="options-row" style="margin-top: 12px; justify-content: space-between;">
               <label class="win7-checkbox">
                 <input type="checkbox" id="normalizeToggle" checked />
                 <span>Auto Loudness Normalization</span>
               </label>
-            </div>
-            <div class="options-row" style="margin-top: 12px; justify-content: space-between;">
               <div class="slider-container">
                 <span class="slider-label">Studio Amp Gain:</span>
                 <input type="range" id="gainSlider" min="0" max="24" value="12" step="1" class="win7-slider" />
@@ -87,7 +92,7 @@
         <div class="status-bar">
           <span class="status-text">Ready</span>
           <span class="status-sep"></span>
-          <span class="status-text right">Industry-Grade Limiter Enabled</span>
+          <span class="status-text right">Spectral Noise Subtraction Enabled</span>
         </div>
       </div>
     </div>
@@ -108,6 +113,13 @@
     const gainVal = document.getElementById('gainVal');
     gainSlider.addEventListener('input', () => {
       gainVal.textContent = gainSlider.value + ' dB';
+    });
+
+    // Update denoise slider display label
+    const denoiseSlider = document.getElementById('denoiseSlider');
+    const denoiseVal = document.getElementById('denoiseVal');
+    denoiseSlider.addEventListener('input', () => {
+      denoiseVal.textContent = denoiseSlider.value + '%';
     });
   </script>
 </body>
