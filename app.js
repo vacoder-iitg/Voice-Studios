@@ -1,4 +1,4 @@
-// app.js - Pure Web Audio API studio quality voice enhancer (runs 100% client-side, offline, file:// friendly)
+// app.js - Pure Web Audio API studio quality voice enhancer & amplifier
 let inputFile = null; // Blob or File
 let recordedBlob = null;
 let processedBlob = null;
@@ -10,6 +10,8 @@ const processBtn = document.getElementById('processBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const preview = document.getElementById('preview');
 const denoiseToggle = document.getElementById('denoiseToggle');
+const normalizeToggle = document.getElementById('normalizeToggle');
+const gainSlider = document.getElementById('gainSlider');
 const formatSelect = document.getElementById('formatSelect');
 
 // Recording via MediaRecorder
@@ -71,6 +73,30 @@ function applyNoiseGate(audioBuffer, thresholdDb = -45, attackTime = 0.01, relea
         const targetGain = 0.02; // reduce noise by 98%
         const gain = targetGain + (1 - targetGain) * (envelope / threshold);
         data[i] *= gain;
+      }
+    }
+  }
+}
+
+// Peak Normalization (scales the signal up so the highest peak sits at -0.18dB / 98% scale)
+function normalizeBuffer(audioBuffer) {
+  let maxVal = 0;
+  for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
+    const data = audioBuffer.getChannelData(channel);
+    for (let i = 0; i < data.length; i++) {
+      const val = Math.abs(data[i]);
+      if (val > maxVal) {
+        maxVal = val;
+      }
+    }
+  }
+
+  if (maxVal > 0 && maxVal < 0.98) {
+    const ratio = 0.98 / maxVal;
+    for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
+      const data = audioBuffer.getChannelData(channel);
+      for (let i = 0; i < data.length; i++) {
+        data[i] *= ratio;
       }
     }
   }
@@ -148,12 +174,17 @@ async function processAudio() {
     const arrayBuffer = await inputFile.arrayBuffer();
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
 
-    // Apply noise gate directly on the audio buffer if requested
+    // 1. Apply noise gate if enabled
     if (denoiseToggle.checked) {
       applyNoiseGate(audioBuffer, -45, 0.01, 0.1);
     }
 
-    // Set up OfflineAudioContext to run filters & dynamic compression (studio feel)
+    // 2. Auto Loudness Normalization to scale quiet voice
+    if (normalizeToggle.checked) {
+      normalizeBuffer(audioBuffer);
+    }
+
+    // Set up OfflineAudioContext for filtering, gain, and limiting
     const offlineCtx = new OfflineAudioContext(
       audioBuffer.numberOfChannels,
       audioBuffer.length,
@@ -188,7 +219,7 @@ async function processAudio() {
     airEq.frequency.value = 8000;
     airEq.gain.value = 3.0;
 
-    // Dynamics Compressor (smooths out voice peaks & brings up low levels)
+    // 3. Dynamic Compressor (smooths dynamic peaks)
     const compressor = offlineCtx.createDynamicsCompressor();
     compressor.threshold.value = -18;
     compressor.knee.value = 15;
@@ -196,13 +227,28 @@ async function processAudio() {
     compressor.attack.value = 0.005;
     compressor.release.value = 0.1;
 
+    // 4. Studio Amplifier stage
+    const gainNode = offlineCtx.createGain();
+    const boostDb = parseFloat(gainSlider.value);
+    gainNode.gain.value = Math.pow(10, boostDb / 20); // convert dB to linear gain
+
+    // 5. Industry-grade Brickwall Limiter to avoid distortion at high gain levels
+    const limiter = offlineCtx.createDynamicsCompressor();
+    limiter.threshold.value = -0.5; // keep absolute peaks at -0.5dB to prevent digital clipping
+    limiter.knee.value = 0; // hard limiting knee
+    limiter.ratio.value = 20; // 20:1 ratio acts as a brickwall
+    limiter.attack.value = 0.001; // fast 1ms attack
+    limiter.release.value = 0.05; // 50ms release
+
     // Connect node chain
     source.connect(highpass);
     highpass.connect(warmthEq);
     warmthEq.connect(clarityEq);
     clarityEq.connect(airEq);
     airEq.connect(compressor);
-    compressor.connect(offlineCtx.destination);
+    compressor.connect(gainNode);
+    gainNode.connect(limiter);
+    limiter.connect(offlineCtx.destination);
 
     // Run processing
     source.start(0);
@@ -214,11 +260,11 @@ async function processAudio() {
     // Update player preview
     preview.src = URL.createObjectURL(processedBlob);
     downloadBtn.disabled = false;
-    processBtn.textContent = 'Process';
+    processBtn.textContent = 'Process & Master';
     processBtn.disabled = false;
   } catch (err) {
     alert('Error processing audio: ' + err.message);
-    processBtn.textContent = 'Process';
+    processBtn.textContent = 'Process & Master';
     processBtn.disabled = false;
   }
 }
