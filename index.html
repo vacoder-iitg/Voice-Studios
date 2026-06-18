@@ -5,41 +5,92 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Voice Studio Enhancer</title>
   <link rel="stylesheet" href="styles.css" />
-  <!-- Classic Windows 7 font -->
-  <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700&display=swap" rel="stylesheet" />
 </head>
 <body>
-  <div class="window">
-    <div class="title-bar">
-      <span class="title">Voice Studio Enhancer</span>
-    </div>
-    <div class="content">
-      <section class="input-section">
-        <button id="recordBtn" class="button classic">Record from Mic</button>
-        <input type="file" id="fileInput" accept="audio/*" class="file-input" />
-      </section>
-      <section class="options-section">
-        <label class="checkbox-label">
-          <input type="checkbox" id="denoiseToggle" /> Enable Noise Cancellation
-        </label>
-        <label class="format-label">Output format:
-          <select id="formatSelect" class="select classic">
-            <option value="wav">WAV (lossless)</option>
-            <option value="mp3">MP3</option>
-            <option value="aac">AAC</option>
-          </select>
-        </label>
-      </section>
-      <section class="output-section">
-        <audio id="preview" controls class="preview"></audio>
-        <button id="processBtn" class="button classic">Process</button>
-        <button id="downloadBtn" class="button classic" disabled>Download</button>
-      </section>
+  <div class="aero-window">
+    <div class="window-border">
+      <div class="title-bar">
+        <div class="title-bar-left">
+          <div class="app-icon">🎙️</div>
+          <span class="title">Voice Studio Enhancer</span>
+        </div>
+        <div class="title-bar-right">
+          <button class="win-btn win-min" aria-label="Minimize"></button>
+          <button class="win-btn win-max" aria-label="Maximize"></button>
+          <button class="win-btn win-close" aria-label="Close"></button>
+        </div>
+      </div>
+      <div class="window-content">
+        <!-- Menu Bar -->
+        <div class="menu-bar">
+          <span>File</span>
+          <span>Edit</span>
+          <span>View</span>
+          <span>Help</span>
+        </div>
+
+        <div class="main-body">
+          <fieldset class="group-box">
+            <legend>Audio Input Source</legend>
+            <div class="input-row">
+              <button id="recordBtn" class="win7-btn record">Record from Mic</button>
+              <div class="divider-v"></div>
+              <div class="file-uploader">
+                <label for="fileInput" class="win7-btn upload-btn">Choose File...</label>
+                <input type="file" id="fileInput" accept="audio/*" style="display: none;" />
+                <span id="fileName" class="file-name-text">No file selected</span>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="group-box">
+            <legend>Enhancement Options</legend>
+            <div class="options-row">
+              <label class="win7-checkbox">
+                <input type="checkbox" id="denoiseToggle" checked />
+                <span>Enable Noise Cancellation (Noise Gate)</span>
+              </label>
+              <div class="format-select-container">
+                <span>Output Format:</span>
+                <select id="formatSelect" class="win7-select">
+                  <option value="wav">WAV (Lossless 16-bit PCM)</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="group-box">
+            <legend>Studio Control Panel</legend>
+            <div class="output-row">
+              <audio id="preview" controls class="win7-audio"></audio>
+              <div class="actions-row">
+                <button id="processBtn" class="win7-btn primary">Process & Beautify</button>
+                <button id="downloadBtn" class="win7-btn" disabled>Download Mastered Audio</button>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- Status Bar -->
+        <div class="status-bar">
+          <span class="status-text">Ready</span>
+          <span class="status-sep"></span>
+          <span class="status-text right">100% Client-Side</span>
+        </div>
+      </div>
     </div>
   </div>
 
-  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/ffmpeg.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
   <script src="app.js"></script>
+  <script>
+    // Update filename display when file is selected
+    const fileInputEl = document.getElementById('fileInput');
+    const fileNameEl = document.getElementById('fileName');
+    fileInputEl.addEventListener('change', () => {
+      const file = fileInputEl.files[0];
+      fileNameEl.textContent = file ? file.name : 'No file selected';
+    });
+  </script>
 </body>
 </html>
